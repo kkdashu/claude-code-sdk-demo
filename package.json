@@ -1,0 +1,16 @@
+{
+  "name": "claude-code-sdk-demo",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-code": "^1.0.126",
+    "@anthropic-ai/sdk": "^0.63.1"
+  }
+}
