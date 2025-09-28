@@ -1,25 +1,10 @@
-import { query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-code"; // 假设的导入
+import { query, type Query, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-code"; // 假设的导入
 import { AsyncQueue } from './async-queue';
 
-// ==========================================================
-// 1. 创建一个共享的消息队列和添加消息的辅助函数
-// ==========================================================
-
-// const messageQueue: SDKUserMessage[] = [];
-const messageQueue = new AsyncQueue<SDKUserMessage>();
-const session_id = '12331123';
-
-// ==========================================================
-// 3. 主执行逻辑
-// ==========================================================
-
-async function main() {
-  // 将处理响应的循环放在一个立即执行的异步函数中，
-  // 这样主线程就不会被阻塞，可以继续执行后面的代码来添加新消息。
-  (async () => {
-    console.log("🚀 [Main Logic] Starting to process responses...");
-    const q = query({
-      prompt: messageQueue, // 把改造后的生成器传进去
+class ClaudeCodeSdk {
+  constructor() {
+    this.query = query({
+      prompt: this.queue,
       options: {
         maxTurns: 100,
         allowedTools: ["Read", "Grep"],
@@ -32,19 +17,42 @@ async function main() {
         }
       }
     });
-    for await (const msg of q) {
+    this.listenMsgs();
+  }
+  private queue: AsyncQueue<SDKUserMessage> = new AsyncQueue<SDKUserMessage>();
+  private query: Query;
+  private session_id = '';
+
+  private async listenMsgs() {
+    for await (const msg of this.query) {
+      if (msg.type == 'system' && msg.subtype == 'init') {
+        this.session_id = msg.session_id;
+      }
       logMessage(msg);
     }
-  })();
+  }
 
-  // 启动命令行输入监听
-  startCommandLineInput();
+  sendTextMessage(message: string) {
+    this.queue.enqueue({
+      type: "user",
+      message: {
+        "role": "user",
+        "content": message
+      },
+      parent_tool_use_id: null,
+      session_id: this.session_id
+    });
+  }
 }
 
-/**
- * 启动命令行输入监听
- */
-function startCommandLineInput() {
+
+
+// ==========================================================
+// 3. 主执行逻辑
+// ==========================================================
+
+async function main() {
+  const sdk = new ClaudeCodeSdk();
   console.log("💬 [Input] Ready for input. Type your messages and press Enter:");
 
   process.stdin.setEncoding('utf8');
@@ -52,15 +60,7 @@ function startCommandLineInput() {
     const input = data.toString().trim();
     if (input) {
       console.log(`📝 [Input] Received: ${input}`);
-      messageQueue.enqueue({
-        type: "user",
-        message: {
-          "role": "user",
-          "content": input
-        },
-        parent_tool_use_id: null,
-        session_id: session_id
-      });
+      sdk.sendTextMessage(input);
     }
   });
 }
@@ -167,9 +167,10 @@ function logMessage(msg: SDKMessage) {
       console.log('total_cost_usd: ', msg.total_cost_usd);
       break;
     case "system":
-      console.log("system message");
+      console.log("system message: ", msg);
       break;
     case "stream_event":
+      console.warn("stream_event: ", msg);
       console.log(msg);
       break;
   }
